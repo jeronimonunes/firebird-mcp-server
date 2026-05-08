@@ -1,0 +1,100 @@
+# Firebird MCP Server
+
+MCP server for communicating with **Firebird 2.5** (and later) databases, using the `firebirdsql` library for queries and the native Firebird executables (`gbak.exe`, `gstat.exe`) for administrative operations.
+
+## Installation
+
+```bash
+cd firebird-mcp-server
+npm install
+npm run build
+```
+
+## Environment Variables
+
+| Variable        | Description                                            | Default                                                         |
+|-----------------|--------------------------------------------------------|-----------------------------------------------------------------|
+| `FB_DATABASE`   | Full path to the database (`.fdb`)                     | —                                                               |
+| `FB_HOST`       | Firebird server host (empty = local connection)        | `""` (local)                                                    |
+| `FB_PORT`       | Server TCP port                                        | `3050`                                                          |
+| `FB_USER`       | User                                                   | `SYSDBA`                                                        |
+| `FB_PASSWORD`   | Password                                               | `masterkey`                                                     |
+| `FB_GBAK_PATH`  | Path to `gbak.exe`                                     | `C:\Program Files\Firebird\Firebird_2_5\bin\gbak.exe`           |
+| `FB_GSTAT_PATH` | Path to `gstat.exe`                                    | `C:\Program Files\Firebird\Firebird_2_5\bin\gstat.exe`          |
+
+## Available Tools
+
+| Tool                 | Description                                                   |
+|----------------------|---------------------------------------------------------------|
+| `execute_query`      | Executes any SQL (SELECT, DML, DDL, EXECUTE PROCEDURE)        |
+| `list_tables`        | Lists user tables and views                                   |
+| `describe_table`     | Structure of a table (columns, types, nullability)            |
+| `list_procedures`    | Lists user stored procedures                                  |
+| `list_triggers`      | Lists triggers with type and status                           |
+| `get_connection_info`| Shows the current connection settings                         |
+| `backup_database`    | Backup via `gbak.exe` to a `.fbk` file                        |
+| `restore_database`   | Restore via `gbak.exe` from a `.fbk` file                     |
+| `get_database_stats` | Header statistics via `gstat.exe`                             |
+
+## Configuration in Claude Desktop / VS Code
+
+### Claude Desktop (`claude_desktop_config.json`)
+
+```json
+{
+  "mcpServers": {
+    "firebird": {
+      "command": "node",
+      "args": ["C:/codigos/firebird-mcp-server/dist/index.js"],
+      "env": {
+        "FB_DATABASE": "C:\\data\\company.fdb",
+        "FB_HOST": "localhost",
+        "FB_USER": "SYSDBA",
+        "FB_PASSWORD": "<your-password>"
+      }
+    }
+  }
+}
+```
+
+To keep the password out of the client's config file, launch the server through mcp-vault, which reads it from the OS keyring.
+
+### VS Code (`.vscode/mcp.json`)
+
+```json
+{
+  "servers": {
+    "firebird": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["${workspaceFolder}/../firebird-mcp-server/dist/index.js"],
+      "env": {
+        "FB_DATABASE": "C:\\data\\company.fdb",
+        "FB_USER": "SYSDBA",
+        "FB_PASSWORD": "<your-password>"
+      }
+    }
+  }
+}
+```
+
+## Remote Connection
+
+To connect to a remote Firebird server, set `FB_HOST`:
+
+```
+FB_HOST=192.168.1.10
+FB_PORT=3050
+FB_DATABASE=/var/db/company.fdb
+```
+
+The generated connection string will be: `192.168.1.10/3050:/var/db/company.fdb`
+
+## Notes
+
+- Queries use `firebirdsql`, opening one connection per operation and closing it at the end.
+- `backup_database`, `restore_database` and `get_database_stats` still depend on `gbak.exe` and `gstat.exe` being installed on the system, or on the paths set by `FB_GBAK_PATH` and `FB_GSTAT_PATH`.
+
+## License
+
+[MIT](LICENSE)
