@@ -7,8 +7,10 @@ import {
   ListToolsRequestSchema,
   Tool,
 } from "@modelcontextprotocol/sdk/types.js";
-import Firebird, { Database } from "firebirdsql";
+import type { Database } from "firebirdsql";
 import { spawn } from "child_process";
+import { withFirebirdSession } from "./firebird-session";
+import { openSshTunnel, type SshTunnel } from "./ssh-tunnel";
 
 // ---------------------------------------------------------------------------
 // Paths to Firebird tools (overridable via env vars)
@@ -16,6 +18,42 @@ import { spawn } from "child_process";
 
 const GBAK_PATH  = process.env.FB_GBAK_PATH  ?? "C:\\Program Files\\Firebird\\Firebird_2_5\\bin\\gbak.exe";
 const GSTAT_PATH = process.env.FB_GSTAT_PATH ?? "C:\\Program Files\\Firebird\\Firebird_2_5\\bin\\gstat.exe";
+
+// ---------------------------------------------------------------------------
+// SSH tunnel (enabled by SSH_HOST)
+// ---------------------------------------------------------------------------
+
+const SSH_HOST = process.env.SSH_HOST;
+const SSH_PORT = process.env.SSH_PORT ?? "22";
+const SSH_USER = process.env.SSH_USER;
+
+let sshTunnel: SshTunnel | undefined;
+
+function parsePort(variableName: string, value: string): number {
+  const port = Number(value);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error(`${variableName} must be an integer between 1 and 65535.`);
+  }
+  return port;
+}
+
+async function openSshTunnelFromEnv(sshHost: string): Promise<SshTunnel> {
+  if (!SSH_USER) {
+    throw new Error("SSH_USER environment variable is required when SSH_HOST is set.");
+  }
+
+  return openSshTunnel({
+    sshHost,
+    sshPort: parsePort("SSH_PORT", SSH_PORT),
+    sshUser: SSH_USER,
+    privateKeyPath: process.env.SSH_PRIVATE_KEY_PATH,
+    passphrase: process.env.SSH_PASSPHRASE,
+    password: process.env.SSH_PASSWORD,
+    expectedHostFingerprint: process.env.SSH_HOST_FINGERPRINT,
+    targetHost: process.env.FB_HOST || "127.0.0.1",
+    targetPort: parsePort("FB_PORT", process.env.FB_PORT ?? "3050"),
+  });
+}
 
 // ---------------------------------------------------------------------------
 // Connection helpers
@@ -46,35 +84,9 @@ function getConfig(database?: string): ConnectionConfig {
   return { host, port, user, password, db };
 }
 
-function getFirebirdOptions(config: ConnectionConfig): Firebird.AttachOptions {
-  return {
-    host: config.host || undefined,
-    port: config.port,
-    database: config.db,
-    user: config.user,
-    password: config.password,
-  };
-}
-
-async function getConnection(config: ConnectionConfig): Promise<Database> {
-  return await new Promise((resolve, reject) => {
-    Firebird.attach(getFirebirdOptions(config), (err, db) => (err ? reject(err) : resolve(db!)));
-  });
-}
-
 async function queryDatabase(conn: Database, sql: string, params: readonly unknown[] = []): Promise<unknown> {
   return await new Promise((resolve, reject) => {
     conn.query(sql, params, (err, result) => (err ? reject(err) : resolve(result)));
-  });
-}
-
-async function closeConnection(conn?: Database): Promise<void> {
-  if (!conn) {
-    return;
-  }
-
-  await new Promise<void>((resolve, reject) => {
-    conn.detach((err) => (err ? reject(err) : resolve()));
   });
 }
 
@@ -109,8 +121,7 @@ export interface ResultSet {
 
 export type QueryOutput =
   | { type: "resultsets"; resultSets: ResultSet[] }
-  | { type: "dml";        success: true; message: string }
-  | { type: "error";      message: string };
+  | { type: "dml";        success: true; message: string };
 
 function normalizeResult(result: unknown): QueryOutput {
   if (Array.isArray(result)) {
@@ -135,9 +146,7 @@ function normalizeResult(result: unknown): QueryOutput {
 }
 
 function formatOutput(output: QueryOutput): string {
-  if (output.type === "error") throw new Error(output.message);
-
-  if (output.type === "resultsets") {
+5039;  if (output.type === "resultsets") {
     const { resultSets } = output;
     if (resultSets.length === 1) {
       return JSON.stringify(resultSets[0], null, 2);
@@ -154,22 +163,15 @@ function formatOutput(output: QueryOutput): string {
 
 async function executeQuery(sql: string, database?: string): Promise<string> {
   const config = getConfig(database);
-  let connection: Database | undefined;
+  const { user, password, db } = config;
 
-  try {
-    connection = await getConnection(config);
-    const result = await queryDatabase(connection, sql);
-    return formatOutput(normalizeResult(result));
-  } catch (err) {
-    return formatOutput({
-      type: "error",
-      message: err instanceof Error ? err.message : String(err),
-    });
-  } finally {
-    await closeConnection(connection).catch(() => {
-      // Ignore detach failures so the original query error wins.
-    });
-  }
+  const result = await withFirebirdSession(
+    sshTunnel?.localHost ?? (config.host || "127.0.0.1"),
+    sshTunnel?.localPort ?? config.port,
+    { database: db, user, password },
+    (connection) => queryDatabase(connection, sql)
+  );
+  return formatOutput(normalizeResult(result));
 }
 
 async function listTables(database?: string): Promise<string> {
@@ -207,7 +209,7 @@ async function describeTable(table: string, database?: string): Promise<string> 
       F.RDB$FIELD_PRECISION                                   AS PRECISION_VAL,
       ABS(F.RDB$FIELD_SCALE)                                  AS SCALE_VAL,
       CASE RF.RDB$NULL_FLAG WHEN 1 THEN 'NOT NULL' ELSE 'NULL' END AS NULLABLE,
-      RF.RDB$FIELD_POSITION                                   AS POSITION
+      RF.RDB$FIELD_POSITION                                   AS FIELD_POSITION
     FROM RDB$RELATION_FIELDS RF
     JOIN RDB$FIELDS F ON F.RDB$FIELD_NAME = RF.RDB$FIELD_SOURCE
     WHERE TRIM(RF.RDB$RELATION_NAME) = '${tbl}'
@@ -252,13 +254,14 @@ async function listTriggers(database?: string): Promise<string> {
 function getConnectionInfo(): string {
   return JSON.stringify(
     {
-      host:      process.env.FB_HOST     || "(local)",
+      host:      process.env.FB_HOST     || (SSH_HOST ? "127.0.0.1" : "(local)"),
       port:      process.env.FB_PORT     ?? "3050",
       database:  process.env.FB_DATABASE ?? "(not set)",
       user:      process.env.FB_USER     ?? "SYSDBA",
       password:  process.env.FB_PASSWORD ? "***" : "(empty)",
-      gbakPath:  GBAK_PATH,
-      gstatPath: GSTAT_PATH,
+      ...(SSH_HOST
+        ? { sshTunnel: `${SSH_USER}@${SSH_HOST}:${SSH_PORT}` }
+        : { gbakPath: GBAK_PATH, gstatPath: GSTAT_PATH }),
     },
     null,
     2
@@ -422,6 +425,12 @@ const TOOLS: Tool[] = [
   },
 ];
 
+const TOOLS_RUNNING_LOCAL_EXECUTABLES = new Set(["backup_database", "restore_database", "get_database_stats"]);
+
+const AVAILABLE_TOOLS = SSH_HOST
+  ? TOOLS.filter(({ name }) => !TOOLS_RUNNING_LOCAL_EXECUTABLES.has(name))
+  : TOOLS;
+
 // ---------------------------------------------------------------------------
 // MCP Server
 // ---------------------------------------------------------------------------
@@ -431,12 +440,16 @@ const server = new Server(
   { capabilities: { tools: {} } }
 );
 
-server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }));
+server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: AVAILABLE_TOOLS }));
 
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
   const { name, arguments: args = {} } = request.params;
 
   try {
+    if (SSH_HOST && TOOLS_RUNNING_LOCAL_EXECUTABLES.has(name)) {
+      throw new Error(`${name} is not available through an SSH tunnel.`);
+    }
+
     let text: string;
 
     switch (name) {
@@ -492,6 +505,12 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 // ---------------------------------------------------------------------------
 
 async function main() {
+  if (SSH_HOST) {
+    sshTunnel = await openSshTunnelFromEnv(SSH_HOST);
+    // The open tunnel would otherwise keep the process alive after the client disconnects.
+    process.stdin.once("end", () => void sshTunnel?.close());
+  }
+
   const transport = new StdioServerTransport();
   await server.connect(transport);
   process.stderr.write("Firebird MCP Server started.\n");
