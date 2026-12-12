@@ -10,6 +10,8 @@ import {
 import type { Database } from "firebirdsql";
 import { spawn } from "child_process";
 import { withFirebirdSession } from "./firebird-session";
+import { settleQuery } from "./query-result";
+import { assertReadOnlySql, queryInReadOnlyTransaction } from "./readonly-query";
 import { openSshTunnel, type SshTunnel } from "./ssh-tunnel";
 
 // ---------------------------------------------------------------------------
@@ -18,6 +20,9 @@ import { openSshTunnel, type SshTunnel } from "./ssh-tunnel";
 
 const GBAK_PATH  = process.env.FB_GBAK_PATH  ?? "C:\\Program Files\\Firebird\\Firebird_2_5\\bin\\gbak.exe";
 const GSTAT_PATH = process.env.FB_GSTAT_PATH ?? "C:\\Program Files\\Firebird\\Firebird_2_5\\bin\\gstat.exe";
+
+const ENVIRONMENT = process.env.ENVIRONMENT ?? "development";
+const READONLY = process.env.FB_READONLY === "true";
 
 // ---------------------------------------------------------------------------
 // SSH tunnel (enabled by SSH_HOST)
@@ -86,7 +91,7 @@ function getConfig(database?: string): ConnectionConfig {
 
 async function queryDatabase(conn: Database, sql: string, params: readonly unknown[] = []): Promise<unknown> {
   return await new Promise((resolve, reject) => {
-    conn.query(sql, params, (err, result) => (err ? reject(err) : resolve(result)));
+    conn.query(sql, params, settleQuery(resolve, reject));
   });
 }
 
@@ -146,7 +151,7 @@ function normalizeResult(result: unknown): QueryOutput {
 }
 
 function formatOutput(output: QueryOutput): string {
-5039;  if (output.type === "resultsets") {
+  if (output.type === "resultsets") {
     const { resultSets } = output;
     if (resultSets.length === 1) {
       return JSON.stringify(resultSets[0], null, 2);
@@ -165,11 +170,13 @@ async function executeQuery(sql: string, database?: string): Promise<string> {
   const config = getConfig(database);
   const { user, password, db } = config;
 
+  if (READONLY) assertReadOnlySql(sql);
+
   const result = await withFirebirdSession(
     sshTunnel?.localHost ?? (config.host || "127.0.0.1"),
     sshTunnel?.localPort ?? config.port,
     { database: db, user, password },
-    (connection) => queryDatabase(connection, sql)
+    (connection) => (READONLY ? queryInReadOnlyTransaction(connection, sql) : queryDatabase(connection, sql))
   );
   return formatOutput(normalizeResult(result));
 }
@@ -259,6 +266,8 @@ function getConnectionInfo(): string {
       database:  process.env.FB_DATABASE ?? "(not set)",
       user:      process.env.FB_USER     ?? "SYSDBA",
       password:  process.env.FB_PASSWORD ? "***" : "(empty)",
+      environment: ENVIRONMENT,
+      readonly:  READONLY,
       ...(SSH_HOST
         ? { sshTunnel: `${SSH_USER}@${SSH_HOST}:${SSH_PORT}` }
         : { gbakPath: GBAK_PATH, gstatPath: GSTAT_PATH }),
@@ -326,9 +335,10 @@ async function getDatabaseStats(database?: string): Promise<string> {
 const TOOLS: Tool[] = [
   {
     name: "execute_query",
-    description:
-      "Executes any SQL statement on Firebird (SELECT, INSERT, UPDATE, DELETE, DDL, EXECUTE PROCEDURE, etc.). " +
-      "For SELECT returns the rows as JSON. For DML returns a success confirmation.",
+    description: READONLY
+      ? "Executes a read-only SQL query (SELECT or WITH) on Firebird and returns the rows as JSON."
+      : "Executes any SQL statement on Firebird (SELECT, INSERT, UPDATE, DELETE, DDL, EXECUTE PROCEDURE, etc.). " +
+        "For SELECT returns the rows as JSON. For DML returns a success confirmation.",
     inputSchema: {
       type: "object",
       properties: {
@@ -427,9 +437,10 @@ const TOOLS: Tool[] = [
 
 const TOOLS_RUNNING_LOCAL_EXECUTABLES = new Set(["backup_database", "restore_database", "get_database_stats"]);
 
-const AVAILABLE_TOOLS = SSH_HOST
-  ? TOOLS.filter(({ name }) => !TOOLS_RUNNING_LOCAL_EXECUTABLES.has(name))
-  : TOOLS;
+const AVAILABLE_TOOLS = TOOLS.filter(({ name }) =>
+  !(SSH_HOST && TOOLS_RUNNING_LOCAL_EXECUTABLES.has(name)) &&
+  !(READONLY && name === "restore_database")
+);
 
 // ---------------------------------------------------------------------------
 // MCP Server
@@ -437,7 +448,12 @@ const AVAILABLE_TOOLS = SSH_HOST
 
 const server = new Server(
   { name: "firebird-mcp-server", version: "1.0.0" },
-  { capabilities: { tools: {} } }
+  {
+    capabilities: { tools: {} },
+    instructions: READONLY
+      ? `This server is connected to a Firebird database on environment "${ENVIRONMENT}" in READ-ONLY mode. Only SELECT and WITH queries are allowed. Do not attempt any write operation.`
+      : `This server is connected to a Firebird database on environment "${ENVIRONMENT}" with full read-write access.`,
+  }
 );
 
 server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: AVAILABLE_TOOLS }));
@@ -448,6 +464,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   try {
     if (SSH_HOST && TOOLS_RUNNING_LOCAL_EXECUTABLES.has(name)) {
       throw new Error(`${name} is not available through an SSH tunnel.`);
+    }
+
+    if (READONLY && name === "restore_database") {
+      throw new Error("restore_database is not available in read-only mode.");
     }
 
     let text: string;

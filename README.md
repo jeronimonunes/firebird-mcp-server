@@ -21,6 +21,14 @@ npm run build
 | `FB_PASSWORD`   | Password                                               | `masterkey`                                                     |
 | `FB_GBAK_PATH`  | Path to `gbak.exe`                                     | `C:\Program Files\Firebird\Firebird_2_5\bin\gbak.exe`           |
 | `FB_GSTAT_PATH` | Path to `gstat.exe`                                    | `C:\Program Files\Firebird\Firebird_2_5\bin\gstat.exe`          |
+| `FB_READONLY`   | `true` enables read-only mode                          | `false`                                                         |
+| `ENVIRONMENT`   | Environment name shown in the server instructions      | `development`                                                   |
+
+### Read-only mode (optional)
+
+With `FB_READONLY=true`, only `SELECT` and `WITH` queries are accepted. They run in a read-only snapshot transaction that is always rolled back, and `restore_database` is not available.
+
+Generators are outside transaction control: `NEXT VALUE FOR` and `GEN_ID(name, n)` are rejected (`GEN_ID(name, 0)` is allowed), but a selectable procedure or view that advances a generator internally is not detected. For a stronger guarantee, also use a database user that only has `SELECT`.
 
 ### SSH Tunnel (optional)
 
