@@ -1,5 +1,4 @@
 import type { Database, Transaction } from "@jeronimonunes/firebirdsql";
-import { settleQuery } from "./query-result";
 
 const ISC_TPB_VERSION3 = 3;
 const ISC_TPB_READ = 8;
@@ -37,7 +36,7 @@ export async function queryInReadOnlyTransaction(database: Database, sql: string
   });
   try {
     return await new Promise((resolve, reject) => {
-      transaction.query(sql, settleQuery(resolve, reject));
+      transaction.query(sql, (err, result) => (err ? reject(err) : resolve(result)));
     });
   } finally {
     await new Promise<void>((resolve) => transaction.rollback(() => resolve()));

@@ -11,7 +11,6 @@ import {
 import type { Database } from "@jeronimonunes/firebirdsql";
 import { spawn } from "child_process";
 import { withFirebirdSession } from "./firebird-session";
-import { settleQuery } from "./query-result";
 import { assertReadOnlySql, queryInReadOnlyTransaction } from "./readonly-query";
 import { openSshTunnel, type SshTunnel } from "./ssh-tunnel";
 
@@ -92,7 +91,7 @@ function getConfig(database?: string): ConnectionConfig {
 
 async function queryDatabase(conn: Database, sql: string, params: readonly unknown[] = []): Promise<unknown> {
   return await new Promise((resolve, reject) => {
-    conn.query(sql, params, settleQuery(resolve, reject));
+    conn.query(sql, params, (err, result) => (err ? reject(err) : resolve(result)));
   });
 }
 

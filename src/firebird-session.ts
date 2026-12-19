@@ -10,9 +10,9 @@ interface ConnectionInternals {
 /**
  * Runs the operation on a connection of its own, which is always closed afterwards.
  *
- * When its socket closes, firebirdsql reconnects in an endless loop and never calls the pending
- * callbacks. Over an SSH tunnel that means hanging while hammering the SSH server, so here a lost
- * socket disables the reconnection and rejects the operation.
+ * When its socket closes, firebirdsql keeps trying to reconnect until it succeeds. Over an SSH tunnel
+ * that means hammering the SSH server for a connection nobody will use, so here a lost socket disables
+ * the reconnection and rejects the operation.
  */
 export async function withFirebirdSession<T>(
   host: string,

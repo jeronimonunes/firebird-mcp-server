@@ -25,10 +25,8 @@ then the stdio transport; there is no test connection, so a bad database only sh
 
 - **stdout belongs to the MCP protocol.** Log only to stderr (`process.stderr.write`).
 - **One connection per operation.** `src/firebird-session.ts` opens a connection, runs the operation and always closes
-  it. firebirdsql reconnects forever and never calls pending callbacks when its socket drops, so the session disables
-  that reconnection and rejects the operation instead.
-- **firebirdsql returns statement errors as the query result**, not as the callback error. Wrap query callbacks with
-  `settleQuery` (`src/query-result.ts`), or failed writes look successful.
+  it. firebirdsql keeps trying to reconnect when its socket drops, so the session disables that reconnection and
+  rejects the operation instead.
 - **`src/bigint-json.ts` makes `JSON.stringify` write `bigint` as text** in the whole process, because firebirdsql gives
   `BIGINT` values as `bigint`.
 - **Read-only mode** (`FB_READONLY=true`; off by default) has two layers in `src/readonly-query.ts`: the statement must
