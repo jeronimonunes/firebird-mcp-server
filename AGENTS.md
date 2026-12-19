@@ -29,6 +29,8 @@ then the stdio transport; there is no test connection, so a bad database only sh
   that reconnection and rejects the operation instead.
 - **firebirdsql returns statement errors as the query result**, not as the callback error. Wrap query callbacks with
   `settleQuery` (`src/query-result.ts`), or failed writes look successful.
+- **`src/bigint-json.ts` makes `JSON.stringify` write `bigint` as text** in the whole process, because firebirdsql gives
+  `BIGINT` values as `bigint`.
 - **Read-only mode** (`FB_READONLY=true`; off by default) has two layers in `src/readonly-query.ts`: the statement must
   start with SELECT or WITH and must not advance a generator (`GEN_ID(name, 0)` is allowed), and it runs in a read-only
   snapshot transaction that is always rolled back. `restore_database` is unavailable in this mode.
