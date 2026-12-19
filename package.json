@@ -13,8 +13,8 @@
     "prepare": "npm run build"
   },
   "dependencies": {
+    "@jeronimonunes/firebirdsql": "^0.3.0",
     "@modelcontextprotocol/sdk": "^1.32.3",
-    "firebirdsql": "git+https://github.com/jeronimonunes/node-firebirdsql.git",
     "ssh2": "^2.0.0"
   },
   "devDependencies": {

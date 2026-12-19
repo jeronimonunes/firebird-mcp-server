@@ -1,6 +1,6 @@
 # Firebird MCP Server
 
-MCP server for communicating with **Firebird 2.5** (and later) databases, using the `firebirdsql` library for queries and the native Firebird executables (`gbak.exe`, `gstat.exe`) for administrative operations.
+MCP server for communicating with **Firebird 2.5** (and later) databases, using the `@jeronimonunes/firebirdsql` library for queries and the native Firebird executables (`gbak.exe`, `gstat.exe`) for administrative operations.
 
 ## Installation
 
@@ -131,7 +131,7 @@ The generated connection string will be: `192.168.1.10/3050:/var/db/company.fdb`
 
 ## Notes
 
-- Queries use `firebirdsql`, opening one connection per operation and closing it at the end.
+- Queries use `@jeronimonunes/firebirdsql`, opening one connection per operation and closing it at the end.
 - `backup_database`, `restore_database` and `get_database_stats` still depend on `gbak.exe` and `gstat.exe` being installed on the system, or on the paths set by `FB_GBAK_PATH` and `FB_GSTAT_PATH`.
 
 ## License

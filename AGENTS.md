@@ -15,7 +15,8 @@ npm start       # run dist/index.js; needs FB_DATABASE and a reachable Firebird
 
 - There are no tests and no linter. `npm run build` is the type check.
 - MCP clients run `dist/index.js`, so source changes need a build and a server restart to take effect.
-- `firebirdsql` comes from a fork on GitHub (`jeronimonunes/node-firebirdsql`), not from npm.
+- The Firebird client is `@jeronimonunes/firebirdsql`, a fork (`jeronimonunes/node-firebirdsql` on GitHub). Comments and
+  docs call it firebirdsql for short.
 
 ## Architecture
 

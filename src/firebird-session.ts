@@ -1,6 +1,6 @@
 import { EventEmitter, once } from "node:events";
 import type net from "node:net";
-import Firebird, { type AttachOptions, type Connection, type Database } from "firebirdsql";
+import Firebird, { type AttachOptions, type Connection, type Database } from "@jeronimonunes/firebirdsql";
 
 interface ConnectionInternals {
   _socket: net.Socket;

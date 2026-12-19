@@ -7,7 +7,7 @@ import {
   ListToolsRequestSchema,
   Tool,
 } from "@modelcontextprotocol/sdk/types.js";
-import type { Database } from "firebirdsql";
+import type { Database } from "@jeronimonunes/firebirdsql";
 import { spawn } from "child_process";
 import { withFirebirdSession } from "./firebird-session";
 import { settleQuery } from "./query-result";

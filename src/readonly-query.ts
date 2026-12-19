@@ -1,4 +1,4 @@
-import type { Database, Transaction } from "firebirdsql";
+import type { Database, Transaction } from "@jeronimonunes/firebirdsql";
 import { settleQuery } from "./query-result";
 
 const ISC_TPB_VERSION3 = 3;
