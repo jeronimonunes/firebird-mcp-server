@@ -9,7 +9,7 @@ environment variables; the full list is in README.md.
 
 ```bash
 npm run build   # tsc -> dist/ (gitignored; also runs on npm install via "prepare")
-npm run dev     # src/index.ts through ts-node
+npm run dev     # src/index.ts through tsx, which does not type-check
 npm start       # run dist/index.js; needs FB_DATABASE and a reachable Firebird
 ```
 

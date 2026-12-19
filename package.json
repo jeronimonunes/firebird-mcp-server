@@ -8,20 +8,20 @@
   },
   "scripts": {
     "build": "tsc",
-    "dev": "ts-node src/index.ts",
+    "dev": "tsx src/index.ts",
     "start": "node dist/index.js",
     "prepare": "npm run build"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.0.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "firebirdsql": "git+https://github.com/jeronimonunes/node-firebirdsql.git",
-    "ssh2": "^1.17.0"
+    "ssh2": "^2.0.0"
   },
   "devDependencies": {
-    "@types/node": "^22.0.0",
+    "@types/node": "^26.6.12",
     "@types/ssh2": "^1.15.6",
-    "ts-node": "^10.9.0",
-    "typescript": "^5.6.0"
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2"
   },
   "engines": {
     "node": ">=20"
